@@ -43,6 +43,36 @@ http://127.0.0.1:5173/
 npm run build
 ```
 
+## GitHub Pages
+
+Проект опубликован через GitHub Pages из ветки `gh-pages`:
+
+```text
+https://durayev.github.io/shower-glass-fit-simulator/
+```
+
+Для обновления опубликованной версии:
+
+```bash
+npm run deploy:pages
+```
+
+Эта команда собирает Vite-приложение с правильным base path и публикует папку `dist` в ветку `gh-pages`.
+
+Если Pages нужно настроить заново, используйте:
+
+```text
+Settings -> Pages -> Build and deployment -> Source -> Deploy from a branch
+Branch -> gh-pages
+Folder -> / (root)
+```
+
+Для локальной проверки Pages-сборки без публикации:
+
+```bash
+npm run build:pages
+```
+
 ## Структура
 
 ```text
@@ -50,6 +80,7 @@ index.html        HTML разметка интерфейса
 src/main.js       Three.js сцена, геометрия, проверки, сценарий заноса
 src/styles.css    Стили интерфейса
 docs/screenshots  Скриншоты для README
+vite.config.js    Base path для локального запуска и GitHub Pages
 package.json      Скрипты и зависимости
 package-lock.json Зафиксированные версии зависимостей
 ```

@@ -134,6 +134,7 @@ Verify:
 
 ```bash
 npm run build
+npm run build:pages
 ```
 
 After frontend or Three.js changes, open or reload:
@@ -150,6 +151,41 @@ Check:
 - start pose matches the first scenario keyframe
 - final button reaches the final requested pose
 - browser console has no Three.js errors
+
+## GitHub Pages Deployment
+
+The project is hosted on GitHub Pages from the `gh-pages` branch.
+
+Expected public URL:
+
+```text
+https://durayev.github.io/shower-glass-fit-simulator/
+```
+
+Deployment commands:
+
+```bash
+npm run build:pages
+npm run deploy:pages
+```
+
+The `deploy:pages` script uses the `gh-pages` npm package to publish `dist` to the `gh-pages` branch.
+
+Local development uses base `/`. GitHub Pages builds use:
+
+```js
+base: "/shower-glass-fit-simulator/"
+```
+
+via `GITHUB_PAGES=true`.
+
+If Pages needs to be configured again, use:
+
+```text
+Settings -> Pages -> Build and deployment -> Source -> Deploy from a branch
+Branch -> gh-pages
+Folder -> / (root)
+```
 
 ## UX Intent
 
