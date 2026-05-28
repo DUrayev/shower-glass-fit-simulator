@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Проверка заноса стекла</title>
+  </head>
+  <body>
+    <div id="app">
+      <section class="viewport" aria-label="3D модель">
+        <canvas id="scene"></canvas>
+        <div class="topbar">
+          <div>
+            <strong>Душевая 2820 x 2750 x 3000 мм</strong>
+            <span>Стекло 1700 x 2990 мм</span>
+          </div>
+          <div class="mode-buttons" role="group" aria-label="Режим управления">
+            <button class="icon-button active" type="button" data-mode="translate" title="Перемещать">↔</button>
+            <button class="icon-button" type="button" data-mode="rotate" title="Вращать">⟳</button>
+            <button class="icon-button" type="button" id="space-toggle" title="Локальные/мировые оси">◎</button>
+          </div>
+        </div>
+        <div class="legend">
+          <span><i class="swatch glass"></i> стекло</span>
+          <span><i class="swatch door"></i> проём</span>
+          <span><i class="swatch hit"></i> конфликт</span>
+        </div>
+      </section>
+
+      <aside class="panel" aria-label="Панель управления">
+        <div class="panel-section status-card">
+          <h1>Проверка габаритов</h1>
+          <div id="main-status" class="status-pill">Расчёт...</div>
+          <div id="status-list" class="status-list"></div>
+        </div>
+
+        <div class="panel-section">
+          <h2>Пресеты</h2>
+          <div class="preset-grid">
+            <button type="button" data-preset="door-edge">У проёма ребром</button>
+            <button type="button" data-preset="vertical-diagonal">Вертикально по диагонали</button>
+            <button type="button" data-preset="back-wall">У дальней стены</button>
+            <button type="button" data-preset="flat-check">Проверка лёжа</button>
+            <button type="button" data-preset="tilt-lift">Наклон для подъёма</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h2>Сценарий заноса</h2>
+          <div id="scenario-controls" class="scenario-controls"></div>
+        </div>
+
+        <div class="panel-section">
+          <h2>Положение стекла</h2>
+          <div id="transform-fields" class="fields"></div>
+        </div>
+
+        <div class="panel-section">
+          <h2>Размеры</h2>
+          <div id="dimension-fields" class="fields compact"></div>
+        </div>
+
+        <div class="panel-section note">
+          <h2>Что важно</h2>
+          <p>Проверка «лёжа на полу» считает полный прямоугольник стекла 2990 x 1700 мм. Если подсветка красная, геометрически этот сценарий не проходит даже без учёта рук и упаковки.</p>
+          <p>Стекло 2990 мм при потолке 3000 мм даёт небольшой запас. Для реального монтажа всё равно стоит учитывать руки, присоски, упаковку и перекос.</p>
+        </div>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
