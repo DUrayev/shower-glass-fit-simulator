@@ -6,12 +6,6 @@
 
 [Открыть симулятор на GitHub Pages](https://durayev.github.io/shower-glass-fit-simulator/)
 
-Проект запущен на GitHub Pages из gh-pages бранча.
-
-Публичный URL:
-
-https://durayev.github.io/shower-glass-fit-simulator/
-
 ![Сценарий заноса стекла](docs/screenshots/scenario.jpg)
 
 ## Возможности
