@@ -631,7 +631,7 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
-function makeField(def, parent, onInput) {
+function makeField(def, parent, onInput, { commitNumberOnBlur = false } = {}) {
   const field = document.createElement("div");
   field.className = "field";
 
@@ -659,7 +659,17 @@ function makeField(def, parent, onInput) {
     onInput(value, def);
   };
 
-  numberInput.addEventListener("input", () => update(numberInput.value));
+  numberInput.addEventListener(
+    commitNumberOnBlur ? "blur" : "input",
+    () => update(numberInput.value),
+  );
+  if (commitNumberOnBlur) {
+    numberInput.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      numberInput.blur();
+    });
+  }
   rangeInput.addEventListener("input", () => update(rangeInput.value));
 
   parent.append(field);
@@ -689,14 +699,19 @@ for (const def of transformDefs) {
 }
 
 for (const def of dimensionDefs) {
-  const field = makeField(def, dimensionFields, (value, item) => {
-    if (state.syncing) return;
-    pauseScenario();
-    dims[item.id] = value;
-    sanitizeDimensions();
-    rebuildScene();
-    updateConfigText();
-  });
+  const field = makeField(
+    def,
+    dimensionFields,
+    (value, item) => {
+      if (state.syncing) return;
+      pauseScenario();
+      dims[item.id] = value;
+      sanitizeDimensions();
+      rebuildScene();
+      updateConfigText();
+    },
+    { commitNumberOnBlur: true },
+  );
   dimensionInputs.set(def.id, field);
 }
 
