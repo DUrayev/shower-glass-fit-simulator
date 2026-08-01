@@ -3,27 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Проверка заноса стекла</title>
-    <script type="module" crossorigin src="/shower-glass-fit-simulator/assets/index-XhOu5C5N.js"></script>
-    <link rel="stylesheet" crossorigin href="/shower-glass-fit-simulator/assets/index-vS46MyLw.css">
+    <meta name="theme-color" content="#eef1f0" />
+    <title>Габаритный 3D-симулятор</title>
+    <script type="module" crossorigin src="/shower-glass-fit-simulator/assets/index-D92cfI2Q.js"></script>
+    <link rel="stylesheet" crossorigin href="/shower-glass-fit-simulator/assets/index-BqdaitAf.css">
   </head>
   <body>
     <div id="app">
-      <section class="viewport" aria-label="3D модель">
+      <section class="viewport" aria-label="3D-модель">
         <canvas id="scene"></canvas>
+
         <div class="topbar">
           <div>
-            <strong>Душевая 2820 x 2750 x 3000 мм</strong>
-            <span>Стекло 1700 x 2990 мм</span>
+            <strong id="scene-title">Душевая 2750 x 2820 x 3000 мм</strong>
+            <span id="scene-subtitle">Стеклянная перегородка 1700 x 2990 x 10 мм</span>
           </div>
-          <div class="mode-buttons" role="group" aria-label="Режим управления">
-            <button class="icon-button active" type="button" data-mode="translate" title="Перемещать">↔</button>
-            <button class="icon-button" type="button" data-mode="rotate" title="Вращать">⟳</button>
-            <button class="icon-button" type="button" id="space-toggle" title="Локальные/мировые оси">◎</button>
+          <div class="mode-buttons" role="group" aria-label="Режим управления объектом">
+            <button class="icon-button active" type="button" data-mode="translate" title="Перемещать" aria-label="Перемещать">↔</button>
+            <button class="icon-button" type="button" data-mode="rotate" title="Вращать" aria-label="Вращать">⟳</button>
+            <button class="icon-button" type="button" id="space-toggle" title="Оси комнаты" aria-label="Переключить оси">◎</button>
           </div>
         </div>
+
         <div class="legend">
-          <span><i class="swatch glass"></i> стекло</span>
+          <span><i class="swatch object"></i> предмет</span>
           <span><i class="swatch door"></i> проём</span>
           <span><i class="swatch hit"></i> конфликт</span>
         </div>
@@ -31,41 +34,109 @@
 
       <aside class="panel" aria-label="Панель управления">
         <div class="panel-section status-card">
-          <h1>Проверка габаритов</h1>
+          <h1>Габаритный симулятор</h1>
           <div id="main-status" class="status-pill">Расчёт...</div>
           <div id="status-list" class="status-list"></div>
         </div>
 
-        <div class="panel-section">
-          <h2>Пресеты</h2>
-          <div class="preset-grid">
-            <button type="button" data-preset="door-edge">У проёма ребром</button>
-            <button type="button" data-preset="vertical-diagonal">Вертикально по диагонали</button>
-            <button type="button" data-preset="back-wall">У дальней стены</button>
-            <button type="button" data-preset="flat-check">Проверка лёжа</button>
-            <button type="button" data-preset="tilt-lift">Наклон для подъёма</button>
+        <div class="workspace-tabs" role="tablist" aria-label="Режим работы">
+          <button class="active" type="button" role="tab" data-workspace-tab="scenario" aria-selected="true">Сценарий</button>
+          <button type="button" role="tab" data-workspace-tab="editor" aria-selected="false">Редактор</button>
+        </div>
+
+        <div class="workspace-panel active" data-workspace-panel="scenario">
+          <div class="panel-section">
+            <h2>Быстрые положения</h2>
+            <div class="preset-grid">
+              <button type="button" data-preset="door-edge">У проёма ребром</button>
+              <button type="button" data-preset="vertical-diagonal">Вертикально по диагонали</button>
+              <button type="button" data-preset="back-wall">У дальней стены</button>
+              <button type="button" data-preset="flat-check">Проверка лёжа</button>
+              <button type="button" data-preset="tilt-lift">Наклон для подъёма</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-heading">
+              <h2>Сценарий заноса</h2>
+              <span id="scenario-name" class="section-tag">Душевая</span>
+            </div>
+            <div id="scenario-controls" class="scenario-controls"></div>
+          </div>
+        </div>
+
+        <div class="workspace-panel" data-workspace-panel="editor" hidden>
+          <div class="panel-section editor-actions">
+            <button type="button" id="restore-example">Пример душевой</button>
+            <button type="button" id="clear-scenario">Новая задача без маршрута</button>
+          </div>
+
+          <div class="panel-section">
+            <h2>Названия</h2>
+            <div class="text-fields">
+              <label>
+                <span>Конфигурация</span>
+                <input id="config-name" type="text" maxlength="80" />
+              </label>
+              <label>
+                <span>Предмет</span>
+                <input id="object-name" type="text" maxlength="80" />
+              </label>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <h2>Помещение, проём и предмет</h2>
+            <div id="dimension-fields" class="fields compact"></div>
+          </div>
+
+          <div class="panel-section">
+            <h2>Старт и цель</h2>
+            <div class="pose-actions">
+              <button type="button" id="set-start-pose">Текущая позиция → старт</button>
+              <button type="button" id="go-start-pose" title="Перейти к старту">Старт</button>
+              <button type="button" id="set-goal-pose">Текущая позиция → цель</button>
+              <button type="button" id="go-goal-pose" title="Перейти к цели">Цель</button>
+            </div>
+            <div class="pose-summary">
+              <span>Старт</span><code id="start-pose-summary"></code>
+              <span>Цель</span><code id="goal-pose-summary"></code>
+            </div>
+          </div>
+
+          <div class="panel-section config-section">
+            <div class="section-heading">
+              <h2>JSON-конфигурация</h2>
+              <span id="config-feedback" class="config-feedback" role="status"></span>
+            </div>
+            <textarea id="config-json" spellcheck="false" aria-label="JSON-конфигурация"></textarea>
+            <div class="config-actions">
+              <button type="button" id="apply-config" class="primary">Применить</button>
+              <button type="button" id="copy-config">Копировать</button>
+              <button type="button" id="download-config">Скачать .json</button>
+              <button type="button" id="upload-config">Открыть .json</button>
+              <input id="config-file" type="file" accept="application/json,.json" hidden />
+            </div>
+          </div>
+
+          <div class="panel-section saved-config-section">
+            <h2>Сохранённые в браузере</h2>
+            <div class="saved-config-row">
+              <select id="saved-configs" aria-label="Сохранённые конфигурации"></select>
+              <button type="button" id="save-config">Сохранить</button>
+              <button type="button" id="delete-config" title="Удалить выбранную конфигурацию" aria-label="Удалить">×</button>
+            </div>
           </div>
         </div>
 
         <div class="panel-section">
-          <h2>Сценарий заноса</h2>
-          <div id="scenario-controls" class="scenario-controls"></div>
-        </div>
-
-        <div class="panel-section">
-          <h2>Положение стекла</h2>
+          <h2>Положение предмета</h2>
           <div id="transform-fields" class="fields"></div>
         </div>
 
-        <div class="panel-section">
-          <h2>Размеры</h2>
-          <div id="dimension-fields" class="fields compact"></div>
-        </div>
-
         <div class="panel-section note">
-          <h2>Что важно</h2>
-          <p>Проверка «лёжа на полу» считает полный прямоугольник стекла 2990 x 1700 мм. Если подсветка красная, геометрически этот сценарий не проходит даже без учёта рук и упаковки.</p>
-          <p>Стекло 2990 мм при потолке 3000 мм даёт небольшой запас. Для реального монтажа всё равно стоит учитывать руки, присоски, упаковку и перекос.</p>
+          <h2>Точность модели</h2>
+          <p>Расчёт учитывает твёрдые габариты предмета и толщину стен. Практический запас на руки, упаковку, присоски и неровности нужно закладывать отдельно.</p>
         </div>
       </aside>
     </div>
