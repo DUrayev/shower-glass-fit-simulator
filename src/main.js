@@ -1,22 +1,116 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
+import { OBB } from "three/examples/jsm/math/OBB.js";
 import "./styles.css";
 
 const MM = 1;
 const EPS = 0.5;
 const ROTATION_ORDER = "YXZ";
+const CONFIG_VERSION = 1;
+const STORAGE_KEY = "carry-fit-simulator.configs.v1";
 
-const dims = {
-  roomX: 2750,
-  roomZ: 2820,
-  roomY: 3000,
-  doorW: 700,
-  doorH: 2300,
-  glassW: 1700,
-  glassH: 2990,
-  glassT: 10,
+const BUILTIN_CONFIG = {
+  version: CONFIG_VERSION,
+  name: "Душевая",
+  room: {
+    width: 2750,
+    depth: 2820,
+    height: 3000,
+    wallThickness: 36,
+  },
+  opening: {
+    wall: "front",
+    width: 700,
+    height: 2300,
+    offsetFromLeft: 1025,
+    offsetFromFloor: 0,
+  },
+  object: {
+    name: "Стеклянная перегородка",
+    width: 1700,
+    height: 2990,
+    thickness: 10,
+  },
+  startPose: { x: 360, y: 1097, z: -1600, rx: 0, ry: 80, rz: 90 },
+  goalPose: { x: 520, y: 1500, z: 1950, rx: 0, ry: 0, rz: 0 },
+  scenario: {
+    name: "Занос стекла в душевую",
+    durationMs: 18000,
+    keyframes: [
+      {
+        name: "Старт",
+        note: "Снаружи перед проёмом",
+        pose: { x: 360, y: 1097, z: -1600, rx: 0, ry: 80, rz: 90 },
+      },
+      {
+        name: "Вход 1",
+        note: "Нос стекла входит в проём",
+        pose: { x: 280.4, y: 1217.3, z: -944.6, rx: 1.3, ry: 85.1, rz: 83.9 },
+      },
+      {
+        name: "Вход 2",
+        note: "Проход через 700 x 2300",
+        pose: { x: 200.8, y: 1337.6, z: -289.3, rx: 3, ry: 90.1, rz: 77.8 },
+      },
+      {
+        name: "Вход 3",
+        note: "Основная часть уже внутри",
+        pose: { x: 121.2, y: 1457.9, z: 366.1, rx: 5.3, ry: 94.9, rz: 72 },
+      },
+      {
+        name: "Угол 1",
+        note: "Уводим дальний край",
+        pose: { x: 41.6, y: 1578.2, z: 1021.4, rx: 8.1, ry: 99.4, rz: 66.3 },
+      },
+      {
+        name: "Угол 2",
+        note: "Начинаем поднимать",
+        pose: { x: 113.9, y: 1520.1, z: 1022.1, rx: 20.7, ry: 92, rz: 58.1 },
+      },
+      {
+        name: "Угол 3",
+        note: "Поворот в комнате",
+        pose: { x: 160, y: 1543, z: 1108, rx: 30.1, ry: 89.8, rz: 45.3 },
+      },
+      {
+        name: "Диагональ",
+        note: "Уходим от задней стены",
+        pose: { x: 133.3, y: 1489.5, z: 1288, rx: 37, ry: 63.1, rz: 24 },
+      },
+      {
+        name: "Внутри",
+        note: "Стекло целиком в комнате",
+        pose: { x: -164.1, y: 1262.7, z: 1417.1, rx: 44.2, ry: 23.8, rz: 1 },
+      },
+      {
+        name: "Подъём",
+        note: "Разворачиваем к вертикали",
+        pose: { x: -45.2, y: 1499, z: 1667.1, rx: 20.6, ry: 6.9, rz: -0.4 },
+      },
+      {
+        name: "Вертикаль",
+        note: "Небольшой запас пола и потолка",
+        pose: { x: 220.3, y: 1500, z: 1552.5, rx: 0, ry: 9.6, rz: 0 },
+      },
+      {
+        name: "Финиш",
+        note: "Финальная установочная позиция",
+        pose: { x: 520, y: 1500, z: 1950, rx: 0, ry: 0, rz: 0 },
+      },
+    ],
+  },
 };
+
+const dims = {};
+let projectName = "";
+let objectName = "";
+let startPose = {};
+let goalPose = {};
+let scenarioName = "";
+let scenarioDurationMs = 18000;
+let scenarioKeyframes = [];
+let scenarioProgressStops = [];
 
 const state = {
   space: "world",
@@ -25,72 +119,30 @@ const state = {
   scenarioPlaying: false,
   scenarioProgress: 0,
   scenarioLastTime: 0,
+  activeWorkspace: "scenario",
+  syncingConfigText: false,
 };
 
-const scenarioDurationMs = 18000;
-
-const scenarioKeyframes = [
-  {
-    name: "Старт",
-    note: "Снаружи перед проёмом",
-    pose: { x: 360, y: 1097, z: -1600, rx: 0, ry: 80, rz: 90 },
-  },
-  {
-    name: "Вход 1",
-    note: "Нос стекла входит в проём",
-    pose: { x: 280.4, y: 1217.3, z: -944.6, rx: 1.3, ry: 85.1, rz: 83.9 },
-  },
-  {
-    name: "Вход 2",
-    note: "Проход через 700 x 2300",
-    pose: { x: 200.8, y: 1337.6, z: -289.3, rx: 3, ry: 90.1, rz: 77.8 },
-  },
-  {
-    name: "Вход 3",
-    note: "Основная часть уже внутри",
-    pose: { x: 121.2, y: 1457.9, z: 366.1, rx: 5.3, ry: 94.9, rz: 72 },
-  },
-  {
-    name: "Угол 1",
-    note: "Уводим дальний край",
-    pose: { x: 41.6, y: 1578.2, z: 1021.4, rx: 8.1, ry: 99.4, rz: 66.3 },
-  },
-  {
-    name: "Угол 2",
-    note: "Начинаем поднимать",
-    pose: { x: 113.9, y: 1520.1, z: 1022.1, rx: 20.7, ry: 92, rz: 58.1 },
-  },
-  {
-    name: "Угол 3",
-    note: "Поворот в комнате",
-    pose: { x: 160, y: 1543, z: 1108, rx: 30.1, ry: 89.8, rz: 45.3 },
-  },
-  {
-    name: "Диагональ",
-    note: "Уходим от задней стены",
-    pose: { x: 133.3, y: 1489.5, z: 1288, rx: 37, ry: 63.1, rz: 24 },
-  },
-  {
-    name: "Внутри",
-    note: "Стекло целиком в комнате",
-    pose: { x: -164.1, y: 1262.7, z: 1417.1, rx: 44.2, ry: 23.8, rz: 1 },
-  },
-  {
-    name: "Подъём",
-    note: "Разворачиваем к вертикали",
-    pose: { x: -45.2, y: 1499, z: 1667.1, rx: 20.6, ry: 6.9, rz: -0.4 },
-  },
-  {
-    name: "Вертикаль",
-    note: "Небольшой запас пола и потолка",
-    pose: { x: 220.3, y: 1500, z: 1552.5, rx: 0, ry: 9.6, rz: 0 },
-  },
-  {
-    name: "Финиш",
-    note: "Финальная установочная позиция",
-    pose: { x: 520, y: 1500, z: 1950, rx: 0, ry: 0, rz: 0 },
-  },
-];
+Object.assign(dims, {
+  roomX: BUILTIN_CONFIG.room.width,
+  roomZ: BUILTIN_CONFIG.room.depth,
+  roomY: BUILTIN_CONFIG.room.height,
+  wallT: BUILTIN_CONFIG.room.wallThickness,
+  doorW: BUILTIN_CONFIG.opening.width,
+  doorH: BUILTIN_CONFIG.opening.height,
+  doorOffsetX: BUILTIN_CONFIG.opening.offsetFromLeft,
+  doorOffsetY: BUILTIN_CONFIG.opening.offsetFromFloor,
+  glassW: BUILTIN_CONFIG.object.width,
+  glassH: BUILTIN_CONFIG.object.height,
+  glassT: BUILTIN_CONFIG.object.thickness,
+});
+projectName = BUILTIN_CONFIG.name;
+objectName = BUILTIN_CONFIG.object.name;
+startPose = structuredClone(BUILTIN_CONFIG.startPose);
+goalPose = structuredClone(BUILTIN_CONFIG.goalPose);
+scenarioName = BUILTIN_CONFIG.scenario.name;
+scenarioDurationMs = BUILTIN_CONFIG.scenario.durationMs;
+scenarioKeyframes = structuredClone(BUILTIN_CONFIG.scenario.keyframes);
 
 const canvas = document.querySelector("#scene");
 const transformFields = document.querySelector("#transform-fields");
@@ -99,6 +151,16 @@ const statusList = document.querySelector("#status-list");
 const mainStatus = document.querySelector("#main-status");
 const spaceToggle = document.querySelector("#space-toggle");
 const scenarioControls = document.querySelector("#scenario-controls");
+const sceneTitle = document.querySelector("#scene-title");
+const sceneSubtitle = document.querySelector("#scene-subtitle");
+const scenarioNameLabel = document.querySelector("#scenario-name");
+const configNameInput = document.querySelector("#config-name");
+const objectNameInput = document.querySelector("#object-name");
+const configJsonInput = document.querySelector("#config-json");
+const configFeedback = document.querySelector("#config-feedback");
+const savedConfigsSelect = document.querySelector("#saved-configs");
+const startPoseSummary = document.querySelector("#start-pose-summary");
+const goalPoseSummary = document.querySelector("#goal-pose-summary");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9eeee);
@@ -114,7 +176,7 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.enableDamping = true;
@@ -144,6 +206,7 @@ const markerGroup = new THREE.Group();
 const labelGroup = new THREE.Group();
 const pathGroup = new THREE.Group();
 scene.add(roomGroup, pathGroup, markerGroup, labelGroup);
+let roomObstacles = [];
 
 const glassGroup = new THREE.Group();
 glassGroup.name = "glass";
@@ -229,7 +292,7 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 scene.add(sun);
 
-const grid = new THREE.GridHelper(5200, 52, 0x9aa5a2, 0xd2d8d6);
+let grid = new THREE.GridHelper(5200, 52, 0x9aa5a2, 0xd2d8d6);
 grid.position.set(0, 0.5, dims.roomZ / 2);
 scene.add(grid);
 
@@ -243,14 +306,17 @@ const transformDefs = [
 ];
 
 const dimensionDefs = [
-  { id: "roomX", label: "Стена с проёмом", min: 1000, max: 6000, step: 1, unit: "мм" },
-  { id: "roomZ", label: "Глубина комнаты", min: 1000, max: 6000, step: 1, unit: "мм" },
-  { id: "roomY", label: "Высота потолка", min: 1800, max: 4500, step: 1, unit: "мм" },
-  { id: "doorW", label: "Ширина проёма", min: 300, max: 2500, step: 1, unit: "мм" },
-  { id: "doorH", label: "Высота проёма", min: 1800, max: 4500, step: 1, unit: "мм" },
-  { id: "glassW", label: "Ширина стекла", min: 300, max: 3200, step: 1, unit: "мм" },
-  { id: "glassH", label: "Высота стекла", min: 1000, max: 4200, step: 1, unit: "мм" },
-  { id: "glassT", label: "Толщина стекла", min: 4, max: 30, step: 1, unit: "мм" },
+  { id: "roomX", label: "Ширина стены X", min: 500, max: 12000, step: 1, unit: "мм" },
+  { id: "roomZ", label: "Глубина комнаты Z", min: 500, max: 12000, step: 1, unit: "мм" },
+  { id: "roomY", label: "Высота помещения Y", min: 500, max: 8000, step: 1, unit: "мм" },
+  { id: "wallT", label: "Толщина стен", min: 10, max: 1000, step: 1, unit: "мм" },
+  { id: "doorW", label: "Ширина проёма", min: 100, max: 10000, step: 1, unit: "мм" },
+  { id: "doorH", label: "Высота проёма", min: 100, max: 7000, step: 1, unit: "мм" },
+  { id: "doorOffsetX", label: "Проём от левого края", min: 0, max: 10000, step: 1, unit: "мм" },
+  { id: "doorOffsetY", label: "Проём от пола", min: 0, max: 7000, step: 1, unit: "мм" },
+  { id: "glassW", label: "Ширина предмета", min: 10, max: 10000, step: 1, unit: "мм" },
+  { id: "glassH", label: "Высота предмета", min: 10, max: 10000, step: 1, unit: "мм" },
+  { id: "glassT", label: "Толщина предмета", min: 1, max: 5000, step: 1, unit: "мм" },
 ];
 
 function rounded(value) {
@@ -320,6 +386,251 @@ function formatPoseLine(pose) {
   return `X ${Math.round(pose.x)}, Y ${Math.round(pose.y)}, Z ${Math.round(pose.z)} | ${Math.round(pose.rx)}°, ${Math.round(pose.ry)}°, ${Math.round(pose.rz)}°`;
 }
 
+function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function sanitizeDimensions() {
+  dims.roomX = Math.max(500, Number(dims.roomX) || 500);
+  dims.roomZ = Math.max(500, Number(dims.roomZ) || 500);
+  dims.roomY = Math.max(500, Number(dims.roomY) || 500);
+  dims.wallT = Math.max(1, Number(dims.wallT) || 1);
+  dims.doorW = clamp(Number(dims.doorW) || 1, 1, dims.roomX);
+  dims.doorH = clamp(Number(dims.doorH) || 1, 1, dims.roomY);
+  dims.doorOffsetX = clamp(Number(dims.doorOffsetX) || 0, 0, dims.roomX - dims.doorW);
+  dims.doorOffsetY = clamp(Number(dims.doorOffsetY) || 0, 0, dims.roomY - dims.doorH);
+  dims.glassW = Math.max(1, Number(dims.glassW) || 1);
+  dims.glassH = Math.max(1, Number(dims.glassH) || 1);
+  dims.glassT = Math.max(1, Number(dims.glassT) || 1);
+}
+
+function updateDimensionInputLimits() {
+  const limits = {
+    doorW: [1, dims.roomX],
+    doorH: [1, dims.roomY],
+    doorOffsetX: [0, Math.max(0, dims.roomX - dims.doorW)],
+    doorOffsetY: [0, Math.max(0, dims.roomY - dims.doorH)],
+  };
+  for (const [id, [min, max]] of Object.entries(limits)) {
+    const input = dimensionInputs.get(id);
+    if (!input) continue;
+    input.numberInput.min = String(min);
+    input.numberInput.max = String(max);
+    input.rangeInput.min = String(min);
+    input.rangeInput.max = String(max);
+  }
+}
+
+function openingBounds() {
+  const minX = -dims.roomX / 2 + dims.doorOffsetX;
+  return {
+    minX,
+    maxX: minX + dims.doorW,
+    minY: dims.doorOffsetY,
+    maxY: dims.doorOffsetY + dims.doorH,
+    centerX: minX + dims.doorW / 2,
+    centerY: dims.doorOffsetY + dims.doorH / 2,
+  };
+}
+
+function requireNumber(value, path, { min = -Infinity } = {}) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < min) {
+    throw new Error(`${path}: требуется число не меньше ${min}`);
+  }
+  return number;
+}
+
+function normalizePose(raw, path) {
+  if (!raw || typeof raw !== "object") throw new Error(`${path}: позиция не задана`);
+  return {
+    x: requireNumber(raw.x, `${path}.x`),
+    y: requireNumber(raw.y, `${path}.y`),
+    z: requireNumber(raw.z, `${path}.z`),
+    rx: requireNumber(raw.rx, `${path}.rx`),
+    ry: requireNumber(raw.ry, `${path}.ry`),
+    rz: requireNumber(raw.rz, `${path}.rz`),
+  };
+}
+
+function normalizeConfig(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("Корень конфигурации должен быть JSON-объектом");
+  }
+  if (Number(raw.version) !== CONFIG_VERSION) {
+    throw new Error(`Поддерживается version: ${CONFIG_VERSION}`);
+  }
+  if (raw.opening?.wall && raw.opening.wall !== "front") {
+    throw new Error("Сейчас поддерживается opening.wall: front");
+  }
+
+  const room = {
+    width: requireNumber(raw.room?.width, "room.width", { min: 500 }),
+    depth: requireNumber(raw.room?.depth, "room.depth", { min: 500 }),
+    height: requireNumber(raw.room?.height, "room.height", { min: 500 }),
+    wallThickness: requireNumber(raw.room?.wallThickness, "room.wallThickness", { min: 1 }),
+  };
+  const opening = {
+    wall: "front",
+    width: requireNumber(raw.opening?.width, "opening.width", { min: 1 }),
+    height: requireNumber(raw.opening?.height, "opening.height", { min: 1 }),
+    offsetFromLeft: requireNumber(raw.opening?.offsetFromLeft, "opening.offsetFromLeft", { min: 0 }),
+    offsetFromFloor: requireNumber(raw.opening?.offsetFromFloor ?? 0, "opening.offsetFromFloor", { min: 0 }),
+  };
+  if (opening.width + opening.offsetFromLeft > room.width) {
+    throw new Error("Проём выходит за правый край стены");
+  }
+  if (opening.height + opening.offsetFromFloor > room.height) {
+    throw new Error("Проём выходит выше помещения");
+  }
+
+  const object = {
+    name: String(raw.object?.name || "Предмет").trim() || "Предмет",
+    width: requireNumber(raw.object?.width, "object.width", { min: 1 }),
+    height: requireNumber(raw.object?.height, "object.height", { min: 1 }),
+    thickness: requireNumber(raw.object?.thickness, "object.thickness", { min: 1 }),
+  };
+  const normalized = {
+    version: CONFIG_VERSION,
+    name: String(raw.name || "Новая конфигурация").trim() || "Новая конфигурация",
+    room,
+    opening,
+    object,
+    startPose: normalizePose(raw.startPose, "startPose"),
+    goalPose: normalizePose(raw.goalPose ?? raw.startPose, "goalPose"),
+  };
+
+  if (raw.scenario != null) {
+    if (!Array.isArray(raw.scenario.keyframes) || raw.scenario.keyframes.length < 2) {
+      throw new Error("scenario.keyframes должен содержать минимум 2 точки");
+    }
+    normalized.scenario = {
+      name: String(raw.scenario.name || "Сценарий заноса"),
+      durationMs: requireNumber(raw.scenario.durationMs ?? 18000, "scenario.durationMs", { min: 1000 }),
+      keyframes: raw.scenario.keyframes.map((keyframe, index) => ({
+        name: String(keyframe.name || `Точка ${index + 1}`),
+        note: String(keyframe.note || ""),
+        pose: normalizePose(keyframe.pose, `scenario.keyframes[${index}].pose`),
+      })),
+    };
+  }
+  return normalized;
+}
+
+function currentConfig() {
+  const config = {
+    version: CONFIG_VERSION,
+    name: projectName,
+    coordinateSystem: {
+      unit: "mm",
+      rotationOrder: ROTATION_ORDER,
+      x: "left/right; room center is 0",
+      y: "vertical; floor is 0",
+      z: "depth; inner face of front wall is 0",
+    },
+    room: {
+      width: dims.roomX,
+      depth: dims.roomZ,
+      height: dims.roomY,
+      wallThickness: dims.wallT,
+    },
+    opening: {
+      wall: "front",
+      width: dims.doorW,
+      height: dims.doorH,
+      offsetFromLeft: dims.doorOffsetX,
+      offsetFromFloor: dims.doorOffsetY,
+    },
+    object: {
+      name: objectName,
+      width: dims.glassW,
+      height: dims.glassH,
+      thickness: dims.glassT,
+    },
+    startPose: structuredClone(startPose),
+    goalPose: structuredClone(goalPose),
+  };
+  if (scenarioKeyframes.length >= 2) {
+    config.scenario = {
+      name: scenarioName,
+      durationMs: scenarioDurationMs,
+      keyframes: structuredClone(scenarioKeyframes),
+    };
+  }
+  return config;
+}
+
+function updateMetaUi() {
+  configNameInput.value = projectName;
+  objectNameInput.value = objectName;
+  sceneTitle.textContent = `${projectName} · ${dims.roomX} x ${dims.roomZ} x ${dims.roomY} мм`;
+  sceneSubtitle.textContent = `${objectName} ${dims.glassW} x ${dims.glassH} x ${dims.glassT} мм`;
+  scenarioNameLabel.textContent = scenarioKeyframes.length ? scenarioName : "маршрут не задан";
+  scenarioNameLabel.classList.toggle("muted", !scenarioKeyframes.length);
+  startPoseSummary.textContent = formatPoseLine(startPose);
+  goalPoseSummary.textContent = formatPoseLine(goalPose);
+}
+
+function updateConfigText() {
+  if (!configJsonInput || state.syncingConfigText) return;
+  configJsonInput.value = JSON.stringify(currentConfig(), null, 2);
+  updateMetaUi();
+}
+
+function showConfigFeedback(message, tone = "good") {
+  configFeedback.textContent = message;
+  configFeedback.className = `config-feedback ${tone}`;
+  window.clearTimeout(showConfigFeedback.timeoutId);
+  showConfigFeedback.timeoutId = window.setTimeout(() => {
+    configFeedback.textContent = "";
+    configFeedback.className = "config-feedback";
+  }, 3500);
+}
+
+function applyConfig(rawConfig, { fitView = true } = {}) {
+  const config = normalizeConfig(rawConfig);
+  pauseScenario();
+  projectName = config.name;
+  objectName = config.object.name;
+  Object.assign(dims, {
+    roomX: config.room.width,
+    roomZ: config.room.depth,
+    roomY: config.room.height,
+    wallT: config.room.wallThickness,
+    doorW: config.opening.width,
+    doorH: config.opening.height,
+    doorOffsetX: config.opening.offsetFromLeft,
+    doorOffsetY: config.opening.offsetFromFloor,
+    glassW: config.object.width,
+    glassH: config.object.height,
+    glassT: config.object.thickness,
+  });
+  sanitizeDimensions();
+  startPose = structuredClone(config.startPose);
+  goalPose = structuredClone(config.goalPose);
+  scenarioName = config.scenario?.name || "";
+  scenarioDurationMs = config.scenario?.durationMs || 18000;
+  scenarioKeyframes = structuredClone(config.scenario?.keyframes || []);
+  scenarioProgressStops = scenarioCumulativeProgress();
+  state.scenarioProgress = 0;
+  rebuildScene();
+  renderScenarioControls();
+  if (scenarioKeyframes.length >= 2) setScenarioProgress(0);
+  else applyPose(startPose);
+  if (fitView) fitCameraToRoom();
+  updateConfigText();
+  return config;
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
 function makeField(def, parent, onInput) {
   const field = document.createElement("div");
   field.className = "field";
@@ -382,9 +693,9 @@ for (const def of dimensionDefs) {
     if (state.syncing) return;
     pauseScenario();
     dims[item.id] = value;
-    dims.doorW = Math.min(dims.doorW, dims.roomX - 100);
-    dims.doorH = Math.min(dims.doorH, dims.roomY);
+    sanitizeDimensions();
     rebuildScene();
+    updateConfigText();
   });
   dimensionInputs.set(def.id, field);
 }
@@ -397,6 +708,7 @@ function setDimensionInput(id, value) {
 }
 
 function syncDimensionInputs() {
+  updateDimensionInputLimits();
   state.syncing = true;
   for (const [key, value] of Object.entries(dims)) {
     setDimensionInput(key, value);
@@ -460,6 +772,20 @@ function addBox(group, size, position, material, edges = true) {
   return mesh;
 }
 
+function addRoomObstacle(name, kind, size, position, material = wallMaterial, { visible = true } = {}) {
+  if (size.x <= 0 || size.y <= 0 || size.z <= 0) return;
+  if (visible) addBox(roomGroup, size, position, material);
+  roomObstacles.push({
+    name,
+    kind,
+    obb: new OBB(
+      position.clone(),
+      size.clone().multiplyScalar(0.5),
+      new THREE.Matrix3(),
+    ),
+  });
+}
+
 function addPlane(group, size, position, rotation, material) {
   const geometry = new THREE.PlaneGeometry(size.x, size.y);
   const mesh = new THREE.Mesh(geometry, material);
@@ -521,59 +847,72 @@ function roundRect(ctx, x, y, width, height, radius) {
 function rebuildRoom() {
   clearGroup(roomGroup);
   clearGroup(labelGroup);
+  roomObstacles = [];
 
   const halfX = dims.roomX / 2;
-  const wallT = 36;
-  const doorW = Math.min(dims.doorW, dims.roomX - 100);
-  const doorSideW = (dims.roomX - doorW) / 2;
+  const opening = openingBounds();
+  const leftWidth = dims.doorOffsetX;
+  const rightWidth = dims.roomX - dims.doorOffsetX - dims.doorW;
+  const upperHeight = dims.roomY - dims.doorOffsetY - dims.doorH;
 
-  addBox(
-    roomGroup,
-    new THREE.Vector3(dims.roomX, 8, dims.roomZ),
-    new THREE.Vector3(0, -4, dims.roomZ / 2),
+  addRoomObstacle(
+    "пол",
+    "floor",
+    new THREE.Vector3(dims.roomX, dims.wallT, dims.roomZ),
+    new THREE.Vector3(0, -dims.wallT / 2, dims.roomZ / 2),
     floorMaterial,
   );
-
-  addBox(
-    roomGroup,
-    new THREE.Vector3(wallT, dims.roomY, dims.roomZ),
-    new THREE.Vector3(-halfX - wallT / 2, dims.roomY / 2, dims.roomZ / 2),
-    wallMaterial,
+  addRoomObstacle(
+    "левая стена",
+    "side",
+    new THREE.Vector3(dims.wallT, dims.roomY, dims.roomZ),
+    new THREE.Vector3(-halfX - dims.wallT / 2, dims.roomY / 2, dims.roomZ / 2),
   );
-  addBox(
-    roomGroup,
-    new THREE.Vector3(wallT, dims.roomY, dims.roomZ),
-    new THREE.Vector3(halfX + wallT / 2, dims.roomY / 2, dims.roomZ / 2),
-    wallMaterial,
+  addRoomObstacle(
+    "правая стена",
+    "side",
+    new THREE.Vector3(dims.wallT, dims.roomY, dims.roomZ),
+    new THREE.Vector3(halfX + dims.wallT / 2, dims.roomY / 2, dims.roomZ / 2),
   );
-  addBox(
-    roomGroup,
-    new THREE.Vector3(dims.roomX + wallT * 2, dims.roomY, wallT),
-    new THREE.Vector3(0, dims.roomY / 2, dims.roomZ + wallT / 2),
-    wallMaterial,
+  addRoomObstacle(
+    "дальняя стена",
+    "back",
+    new THREE.Vector3(dims.roomX + dims.wallT * 2, dims.roomY, dims.wallT),
+    new THREE.Vector3(0, dims.roomY / 2, dims.roomZ + dims.wallT / 2),
   );
-
-  addBox(
-    roomGroup,
-    new THREE.Vector3(doorSideW, dims.roomY, wallT),
-    new THREE.Vector3(-doorW / 2 - doorSideW / 2, dims.roomY / 2, -wallT / 2),
+  addRoomObstacle(
+    "потолок",
+    "ceiling",
+    new THREE.Vector3(dims.roomX, dims.wallT, dims.roomZ),
+    new THREE.Vector3(0, dims.roomY + dims.wallT / 2, dims.roomZ / 2),
     wallMaterial,
-  );
-  addBox(
-    roomGroup,
-    new THREE.Vector3(doorSideW, dims.roomY, wallT),
-    new THREE.Vector3(doorW / 2 + doorSideW / 2, dims.roomY / 2, -wallT / 2),
-    wallMaterial,
+    { visible: false },
   );
 
-  if (dims.doorH < dims.roomY) {
-    addBox(
-      roomGroup,
-      new THREE.Vector3(doorW, dims.roomY - dims.doorH, wallT),
-      new THREE.Vector3(0, dims.doorH + (dims.roomY - dims.doorH) / 2, -wallT / 2),
-      wallMaterial,
-    );
-  }
+  addRoomObstacle(
+    "передняя стена слева от проёма",
+    "front",
+    new THREE.Vector3(leftWidth, dims.roomY, dims.wallT),
+    new THREE.Vector3(-halfX + leftWidth / 2, dims.roomY / 2, -dims.wallT / 2),
+  );
+  addRoomObstacle(
+    "передняя стена справа от проёма",
+    "front",
+    new THREE.Vector3(rightWidth, dims.roomY, dims.wallT),
+    new THREE.Vector3(opening.maxX + rightWidth / 2, dims.roomY / 2, -dims.wallT / 2),
+  );
+  addRoomObstacle(
+    "передняя стена под проёмом",
+    "front",
+    new THREE.Vector3(dims.doorW, dims.doorOffsetY, dims.wallT),
+    new THREE.Vector3(opening.centerX, dims.doorOffsetY / 2, -dims.wallT / 2),
+  );
+  addRoomObstacle(
+    "передняя стена над проёмом",
+    "front",
+    new THREE.Vector3(dims.doorW, upperHeight, dims.wallT),
+    new THREE.Vector3(opening.centerX, opening.maxY + upperHeight / 2, -dims.wallT / 2),
+  );
 
   addPlane(
     roomGroup,
@@ -585,8 +924,8 @@ function rebuildRoom() {
 
   addPlane(
     roomGroup,
-    new THREE.Vector2(doorW, dims.doorH),
-    new THREE.Vector3(0, dims.doorH / 2, -3),
+    new THREE.Vector2(dims.doorW, dims.doorH),
+    new THREE.Vector3(opening.centerX, opening.centerY, -dims.wallT - 2),
     new THREE.Euler(0, 0, 0),
     doorMaterial,
   );
@@ -599,9 +938,22 @@ function rebuildRoom() {
   depthLabel.position.set(halfX + 190, 130, dims.roomZ / 2);
   labelGroup.add(depthLabel);
 
-  const doorLabel = makeTextSprite(`проём ${doorW} мм`, "#236c35", 34);
-  doorLabel.position.set(0, Math.min(dims.doorH - 160, 780), -125);
+  const doorLabel = makeTextSprite(`проём ${dims.doorW} x ${dims.doorH} мм`, "#236c35", 34);
+  doorLabel.position.set(opening.centerX, opening.centerY, -dims.wallT - 125);
   labelGroup.add(doorLabel);
+
+  rebuildGrid();
+}
+
+function rebuildGrid() {
+  scene.remove(grid);
+  grid.geometry.dispose();
+  grid.material.dispose();
+  const size = Math.max(4000, dims.roomX * 1.6, dims.roomZ * 1.6);
+  const divisions = Math.max(20, Math.min(100, Math.round(size / 100)));
+  grid = new THREE.GridHelper(size, divisions, 0x9aa5a2, 0xd2d8d6);
+  grid.position.set(0, 0.5, dims.roomZ / 2);
+  scene.add(grid);
 }
 
 function rebuildGlass() {
@@ -617,14 +969,13 @@ function rebuildGlass() {
   glassEdges = new THREE.LineSegments(edgeGeometry, glassEdgeMaterial);
   glassGroup.add(glassEdges);
 
-  const label = makeTextSprite(`${dims.glassW} x ${dims.glassH} мм`, "#126e75", 34);
+  const label = makeTextSprite(`${objectName}: ${dims.glassW} x ${dims.glassH} x ${dims.glassT} мм`, "#126e75", 34);
   label.position.set(0, -dims.glassH / 2 - 130, 0);
   glassGroup.add(label);
 }
 
 function rebuildScene() {
-  dims.doorW = Math.min(dims.doorW, dims.roomX - 100);
-  dims.doorH = Math.min(dims.doorH, dims.roomY);
+  sanitizeDimensions();
   rebuildRoom();
   rebuildGlass();
   syncDimensionInputs();
@@ -638,13 +989,14 @@ function rebuildScene() {
     drawScenarioPath();
     updateScenarioUi();
   }
+  updateMetaUi();
 }
 
 function updateSliderRanges() {
   const ranges = {
-    posX: [-dims.roomX, dims.roomX],
-    posY: [-200, dims.roomY + 400],
-    posZ: [-1600, dims.roomZ + 900],
+    posX: [-Math.max(dims.roomX, dims.glassH), Math.max(dims.roomX, dims.glassH)],
+    posY: [-Math.max(200, dims.glassH / 2), dims.roomY + Math.max(400, dims.glassH / 2)],
+    posZ: [-Math.max(1600, dims.glassH), dims.roomZ + Math.max(900, dims.glassH / 2)],
   };
 
   for (const [id, [min, max]] of Object.entries(ranges)) {
@@ -654,6 +1006,17 @@ function updateSliderRanges() {
     input.rangeInput.min = String(min);
     input.rangeInput.max = String(max);
   }
+}
+
+function fitCameraToRoom() {
+  const span = Math.max(dims.roomX, dims.roomZ, dims.roomY, dims.glassH);
+  camera.position.set(span * 1.25, span * 0.95, dims.roomZ + span * 1.25);
+  orbit.target.set(0, dims.roomY * 0.45, dims.roomZ * 0.45);
+  orbit.minDistance = Math.max(500, span * 0.35);
+  orbit.maxDistance = span * 5;
+  camera.far = span * 12;
+  camera.updateProjectionMatrix();
+  orbit.update();
 }
 
 function setGlassPose(position, rotationDeg) {
@@ -671,9 +1034,10 @@ function setGlassPose(position, rotationDeg) {
 function applyPreset(name) {
   const centerZ = dims.roomZ / 2;
   const centerY = dims.roomY / 2;
+  const opening = openingBounds();
   const presets = {
     "door-edge": {
-      position: { x: 0, y: centerY, z: 330 },
+      position: { x: opening.centerX, y: opening.centerY, z: Math.max(330, dims.wallT + 100) },
       rotationDeg: { x: 0, y: 90, z: 0 },
     },
     "vertical-diagonal": {
@@ -781,6 +1145,27 @@ function addMarker(point, color = 0xde5b4f, radius = 32) {
   markerGroup.add(marker);
 }
 
+function obbFromVertices(vertices) {
+  const center = vertices.reduce((sum, vertex) => sum.add(vertex), new THREE.Vector3()).multiplyScalar(1 / vertices.length);
+  const axisXVector = vertices[1].clone().sub(vertices[0]);
+  const axisYVector = vertices[3].clone().sub(vertices[0]);
+  const axisZVector = vertices[4].clone().sub(vertices[0]);
+  const halfSize = new THREE.Vector3(
+    Math.max(0.001, axisXVector.length() / 2 - EPS),
+    Math.max(0.001, axisYVector.length() / 2 - EPS),
+    Math.max(0.001, axisZVector.length() / 2 - EPS),
+  );
+  const axisX = axisXVector.normalize();
+  const axisY = axisYVector.normalize();
+  const axisZ = axisZVector.normalize();
+  const rotation = new THREE.Matrix3().set(
+    axisX.x, axisY.x, axisZ.x,
+    axisX.y, axisY.y, axisZ.y,
+    axisX.z, axisY.z, axisZ.z,
+  );
+  return new OBB(center, halfSize, rotation);
+}
+
 function analyzeFlatFit() {
   const a = dims.glassH;
   const b = dims.glassW;
@@ -845,48 +1230,52 @@ function analyzeCollision(vertices, { mark = false } = {}) {
     back: bounds.maxZ - max.z,
   };
 
-  const sideCollisions = [];
-  if (checks.left < -EPS) sideCollisions.push("левая стена");
-  if (checks.right < -EPS) sideCollisions.push("правая стена");
-  if (checks.floor < -EPS) sideCollisions.push("пол");
-  if (checks.ceiling < -EPS) sideCollisions.push("потолок");
-  if (checks.back < -EPS) sideCollisions.push("дальняя стена");
+  const objectObb = obbFromVertices(vertices);
+  const collisions = roomObstacles.filter((obstacle) => objectObb.intersectsOBB(obstacle.obb, 1e-8));
+  const frontCollision = collisions.some((collision) => collision.kind === "front");
+  const sideCollisions = [...new Set(
+    collisions.filter((collision) => collision.kind !== "front").map((collision) => collision.name),
+  )];
 
-  for (const vertex of vertices) {
-    const outside =
-      vertex.x < bounds.minX - EPS ||
-      vertex.x > bounds.maxX + EPS ||
-      vertex.y < bounds.minY - EPS ||
-      vertex.y > bounds.maxY + EPS ||
-      vertex.z > bounds.maxZ + EPS;
-    if (outside && mark) addMarker(vertex);
-  }
-
-  const crossingFront = min.z < EPS && max.z > -EPS;
-  const frontPoints = crossingFront ? getBoxPlaneIntersection(vertices, "z", 0) : [];
+  const crossingFront = min.z < EPS && max.z > -dims.wallT - EPS;
+  const frontPoints = crossingFront
+    ? [
+        ...getBoxPlaneIntersection(vertices, "z", 0),
+        ...getBoxPlaneIntersection(vertices, "z", -dims.wallT),
+        ...vertices.filter((vertex) => vertex.z <= EPS && vertex.z >= -dims.wallT - EPS).map((vertex) => vertex.clone()),
+      ]
+    : [];
+  const opening = openingBounds();
   const outsideDoorPoints = frontPoints.filter(
     (point) =>
-      point.x < -dims.doorW / 2 - EPS ||
-      point.x > dims.doorW / 2 + EPS ||
-      point.y < -EPS ||
-      point.y > dims.doorH + EPS,
+      point.x < opening.minX - EPS ||
+      point.x > opening.maxX + EPS ||
+      point.y < opening.minY - EPS ||
+      point.y > opening.maxY + EPS,
   );
 
   if (mark) for (const point of frontPoints) {
     addMarker(point, outsideDoorPoints.includes(point) ? 0xde5b4f : 0x4e9f61, 22);
   }
 
-  const frontCollision = outsideDoorPoints.length > 0;
-  const hasHardCollision = sideCollisions.length > 0 || frontCollision;
-  const fullyInside = !hasHardCollision && min.z >= -EPS;
-  const partlyOutsideThroughDoor = !hasHardCollision && min.z < -EPS && max.z > EPS && crossingFront;
-  const outsideFront = !hasHardCollision && min.z < -EPS && !partlyOutsideThroughDoor;
+  const hasHardCollision = collisions.length > 0;
+  const fullyInside =
+    !hasHardCollision &&
+    min.x >= bounds.minX - EPS &&
+    max.x <= bounds.maxX + EPS &&
+    min.y >= bounds.minY - EPS &&
+    max.y <= bounds.maxY + EPS &&
+    min.z >= bounds.minZ - EPS &&
+    max.z <= bounds.maxZ + EPS;
+  const partlyOutsideThroughDoor = !hasHardCollision && crossingFront && !fullyInside;
+  const outsideFront = !hasHardCollision && max.z <= -dims.wallT + EPS;
   const tightCeiling = Math.abs(checks.ceiling) <= 2 || Math.abs(checks.floor) <= 2;
   const flatFit = analyzeFlatFit();
 
   return {
     bounds,
     checks,
+    collisions,
     crossingFront,
     flatFit,
     frontCollision,
@@ -920,12 +1309,12 @@ function rowsForReport(report) {
   rows.push({
     tone: fullyInside ? (tightCeiling ? "warn" : "good") : partlyOutsideThroughDoor || outsideFront ? "warn" : "bad",
     text: fullyInside
-      ? "Стекло целиком находится внутри комнаты."
+      ? "Предмет целиком находится внутри комнаты."
       : partlyOutsideThroughDoor
-        ? "Стекло частично снаружи, но пересекает переднюю стену в пределах проёма."
+        ? "Предмет частично снаружи и проходит внутри объёма проёма."
         : outsideFront
-          ? "Стекло находится перед комнатой и сейчас не задевает переднюю стену."
-          : "Стекло не помещается в текущем положении.",
+          ? "Предмет находится перед комнатой и сейчас не задевает стену."
+          : "Предмет находится вне внутреннего габарита комнаты.",
   });
 
   rows.push({
@@ -939,9 +1328,9 @@ function rowsForReport(report) {
     tone: frontCollision ? "bad" : crossingFront ? "good" : "warn",
     text: crossingFront
       ? frontCollision
-        ? `На плоскости входа стекло выходит за проём ${dims.doorW} x ${dims.doorH} мм.`
-        : `На плоскости входа стекло проходит через проём ${dims.doorW} x ${dims.doorH} мм.`
-      : "Стекло сейчас не пересекает плоскость дверного проёма.",
+        ? `В объёме стены предмет выходит за проём ${dims.doorW} x ${dims.doorH} x ${dims.wallT} мм.`
+        : `Предмет проходит через проём ${dims.doorW} x ${dims.doorH} x ${dims.wallT} мм.`
+      : "Предмет сейчас не пересекает объём входного проёма.",
   });
 
   rows.push({
@@ -952,8 +1341,8 @@ function rowsForReport(report) {
   rows.push({
     tone: flatFit.fits ? "good" : "bad",
     text: flatFit.fits
-      ? `Лёжа на полу стекло ${dims.glassH} x ${dims.glassW} мм помещается при повороте около ${Math.round(radToDeg(flatFit.best.angle))}°.`
-      : `Лёжа на полу стекло ${dims.glassH} x ${dims.glassW} мм не помещается: лучший вариант всё равно даёт превышение примерно ${Math.round(flatFit.best.score)} мм.`,
+      ? `Лёжа на полу предмет ${dims.glassH} x ${dims.glassW} мм помещается при повороте около ${Math.round(radToDeg(flatFit.best.angle))}°.`
+      : `Лёжа на полу предмет ${dims.glassH} x ${dims.glassW} мм не помещается: лучший вариант всё равно даёт превышение примерно ${Math.round(flatFit.best.score)} мм.`,
   });
   return rows;
 }
@@ -1026,6 +1415,7 @@ function scenarioMetric(a, b) {
 }
 
 function scenarioCumulativeProgress() {
+  if (scenarioKeyframes.length < 2) return [0];
   const weights = scenarioKeyframes.slice(0, -1).map((item, index) =>
     scenarioMetric(item.pose, scenarioKeyframes[index + 1].pose),
   );
@@ -1040,9 +1430,16 @@ function scenarioCumulativeProgress() {
   return cumulative;
 }
 
-const scenarioProgressStops = scenarioCumulativeProgress();
-
 function sampleScenario(progress) {
+  if (scenarioKeyframes.length < 2) {
+    return {
+      pose: startPose,
+      position: new THREE.Vector3(startPose.x, startPose.y, startPose.z),
+      quaternion: poseQuaternion(startPose),
+      index: 0,
+      localProgress: 0,
+    };
+  }
   const clamped = THREE.MathUtils.clamp(progress, 0, 1);
   const lastIndex = scenarioKeyframes.length - 1;
   if (clamped >= 1) {
@@ -1084,6 +1481,10 @@ function sampleScenario(progress) {
 }
 
 function validateScenario() {
+  if (scenarioKeyframes.length < 2) {
+    scenarioValidation = null;
+    return null;
+  }
   const pointReports = scenarioKeyframes.map((keyframe) =>
     analyzeCollision(getPoseVertices(keyframe.pose)),
   );
@@ -1112,6 +1513,26 @@ function validateScenario() {
 }
 
 function renderScenarioControls() {
+  scenarioProgressStops = scenarioCumulativeProgress();
+  scenarioPointList = null;
+  scenarioStatus = null;
+  scenarioProgressInput = null;
+  scenarioPlayButton = null;
+  scenarioTimeLabel = null;
+
+  if (scenarioKeyframes.length < 2) {
+    scenarioControls.innerHTML = `
+      <div class="empty-scenario">
+        <strong>Маршрут ещё не задан</strong>
+        <span>Старт и цель сохранены в JSON для построения нового сценария.</span>
+      </div>
+    `;
+    scenarioValidation = null;
+    clearGroup(pathGroup);
+    updateMetaUi();
+    return;
+  }
+
   scenarioControls.innerHTML = `
     <div class="scenario-transport">
       <button type="button" id="scenario-reset" title="В начало">⏮</button>
@@ -1154,8 +1575,8 @@ function renderScenarioControls() {
       (keyframe, index) => `
         <button type="button" class="scenario-point" data-scenario-index="${index}">
           <span>${index + 1}</span>
-          <strong>${keyframe.name}</strong>
-          <small>${keyframe.note}</small>
+          <strong>${escapeHtml(keyframe.name)}</strong>
+          <small>${escapeHtml(keyframe.note)}</small>
           <em>${formatPoseLine(keyframe.pose)}</em>
         </button>
       `,
@@ -1177,7 +1598,7 @@ function renderScenarioControls() {
 
 function drawScenarioPath() {
   clearGroup(pathGroup);
-  if (!scenarioValidation) return;
+  if (!scenarioValidation || scenarioKeyframes.length < 2) return;
 
   const points = scenarioKeyframes.map(({ pose }) => new THREE.Vector3(pose.x, pose.y, pose.z));
   const lineGeometry = new THREE.BufferGeometry().setFromPoints(points);
@@ -1198,7 +1619,7 @@ function drawScenarioPath() {
 }
 
 function updateScenarioActiveState() {
-  if (!scenarioPointList) return;
+  if (!scenarioPointList || scenarioKeyframes.length < 2) return;
   const current = sampleScenario(state.scenarioProgress);
   const activeIndex = current.localProgress > 0.5
     ? Math.min(current.index + 1, scenarioKeyframes.length - 1)
@@ -1213,7 +1634,7 @@ function updateScenarioActiveState() {
 }
 
 function updateScenarioUi() {
-  if (!scenarioProgressInput || !scenarioStatus || !scenarioTimeLabel) return;
+  if (!scenarioProgressInput || !scenarioStatus || !scenarioTimeLabel || !scenarioPlayButton) return;
   scenarioProgressInput.value = String(Math.round(state.scenarioProgress * 1000));
   scenarioTimeLabel.textContent = `${Math.round(state.scenarioProgress * 100)}%`;
   scenarioPlayButton.textContent = state.scenarioPlaying ? "Ⅱ" : "▶";
@@ -1229,6 +1650,7 @@ function updateScenarioUi() {
 }
 
 function setScenarioProgress(progress) {
+  if (scenarioKeyframes.length < 2) return;
   state.scenarioProgress = THREE.MathUtils.clamp(progress, 0, 1);
   const sample = sampleScenario(state.scenarioProgress);
   applyPoseWithQuaternion(sample.position, sample.quaternion);
@@ -1236,6 +1658,7 @@ function setScenarioProgress(progress) {
 }
 
 function playScenario() {
+  if (scenarioKeyframes.length < 2) return;
   if (state.scenarioProgress >= 1) setScenarioProgress(0);
   state.scenarioPlaying = true;
   state.scenarioLastTime = performance.now();
@@ -1263,6 +1686,83 @@ function updateScenarioAnimation(now) {
   const sample = sampleScenario(state.scenarioProgress);
   applyPoseWithQuaternion(sample.position, sample.quaternion);
   updateScenarioUi();
+}
+
+function setWorkspaceTab(name) {
+  state.activeWorkspace = name;
+  document.querySelectorAll("[data-workspace-tab]").forEach((button) => {
+    const active = button.dataset.workspaceTab === name;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  });
+  document.querySelectorAll("[data-workspace-panel]").forEach((panel) => {
+    const active = panel.dataset.workspacePanel === name;
+    panel.classList.toggle("active", active);
+    panel.hidden = !active;
+  });
+  document.querySelector(".panel").scrollTop = 0;
+}
+
+function updateScenarioEndpoint(type, pose) {
+  if (type === "start") {
+    startPose = structuredClone(pose);
+    if (scenarioKeyframes.length >= 2) scenarioKeyframes[0].pose = structuredClone(pose);
+  } else {
+    goalPose = structuredClone(pose);
+    if (scenarioKeyframes.length >= 2) scenarioKeyframes[scenarioKeyframes.length - 1].pose = structuredClone(pose);
+  }
+  scenarioProgressStops = scenarioCumulativeProgress();
+  renderScenarioControls();
+  updateConfigText();
+}
+
+function readSavedConfigs() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedConfigs(configs) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(configs));
+}
+
+function refreshSavedConfigs(selectedId = "") {
+  const configs = readSavedConfigs();
+  savedConfigsSelect.innerHTML = [
+    '<option value="">Выберите конфигурацию</option>',
+    ...configs.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.config?.name || "Без названия")}</option>`),
+  ].join("");
+  savedConfigsSelect.value = configs.some((item) => item.id === selectedId) ? selectedId : "";
+  document.querySelector("#delete-config").disabled = !savedConfigsSelect.value;
+}
+
+function filenameForConfig() {
+  const safeName = projectName
+    .toLowerCase()
+    .replace(/[^a-zа-яё0-9]+/gi, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60);
+  return `${safeName || "carry-config"}.json`;
+}
+
+async function copyCurrentConfig() {
+  const text = JSON.stringify(currentConfig(), null, 2);
+  await navigator.clipboard.writeText(text);
+  showConfigFeedback("Скопировано");
+}
+
+function downloadCurrentConfig() {
+  const blob = new Blob([JSON.stringify(currentConfig(), null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filenameForConfig();
+  link.click();
+  URL.revokeObjectURL(url);
+  showConfigFeedback("Файл скачан");
 }
 
 function resize() {
@@ -1293,18 +1793,136 @@ spaceToggle.addEventListener("click", () => {
   state.space = state.space === "world" ? "local" : "world";
   transform.setSpace(state.space);
   spaceToggle.classList.toggle("active", state.space === "local");
-  spaceToggle.title = state.space === "local" ? "Оси стекла" : "Оси комнаты";
+  spaceToggle.title = state.space === "local" ? "Оси предмета" : "Оси комнаты";
 });
 
 document.querySelectorAll("[data-preset]").forEach((button) => {
   button.addEventListener("click", () => applyPreset(button.dataset.preset));
 });
 
+document.querySelectorAll("[data-workspace-tab]").forEach((button) => {
+  button.addEventListener("click", () => setWorkspaceTab(button.dataset.workspaceTab));
+});
+
+configNameInput.addEventListener("change", () => {
+  projectName = configNameInput.value.trim() || "Новая конфигурация";
+  updateConfigText();
+});
+
+objectNameInput.addEventListener("change", () => {
+  objectName = objectNameInput.value.trim() || "Предмет";
+  rebuildGlass();
+  transform.detach();
+  transform.attach(glassGroup);
+  updateCollision();
+  updateConfigText();
+});
+
+document.querySelector("#restore-example").addEventListener("click", () => {
+  applyConfig(BUILTIN_CONFIG);
+  showConfigFeedback("Пример восстановлен");
+});
+
+document.querySelector("#clear-scenario").addEventListener("click", () => {
+  pauseScenario();
+  scenarioKeyframes = [];
+  scenarioName = "";
+  scenarioValidation = null;
+  scenarioProgressStops = [0];
+  clearGroup(pathGroup);
+  renderScenarioControls();
+  updateConfigText();
+  showConfigFeedback("Маршрут удалён");
+});
+
+document.querySelector("#set-start-pose").addEventListener("click", () => {
+  updateScenarioEndpoint("start", poseFromGlass());
+  showConfigFeedback("Старт обновлён");
+});
+
+document.querySelector("#go-start-pose").addEventListener("click", () => {
+  pauseScenario();
+  applyPose(startPose);
+});
+
+document.querySelector("#set-goal-pose").addEventListener("click", () => {
+  updateScenarioEndpoint("goal", poseFromGlass());
+  showConfigFeedback("Цель обновлена");
+});
+
+document.querySelector("#go-goal-pose").addEventListener("click", () => {
+  pauseScenario();
+  applyPose(goalPose);
+});
+
+document.querySelector("#apply-config").addEventListener("click", () => {
+  try {
+    const parsed = JSON.parse(configJsonInput.value);
+    applyConfig(parsed);
+    showConfigFeedback("Конфигурация применена");
+  } catch (error) {
+    showConfigFeedback(error.message, "bad");
+  }
+});
+
+document.querySelector("#copy-config").addEventListener("click", () => {
+  copyCurrentConfig().catch(() => showConfigFeedback("Не удалось скопировать", "bad"));
+});
+
+document.querySelector("#download-config").addEventListener("click", downloadCurrentConfig);
+document.querySelector("#upload-config").addEventListener("click", () => document.querySelector("#config-file").click());
+document.querySelector("#config-file").addEventListener("change", async (event) => {
+  const [file] = event.target.files;
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    applyConfig(parsed);
+    showConfigFeedback("Файл применён");
+  } catch (error) {
+    showConfigFeedback(error.message, "bad");
+  } finally {
+    event.target.value = "";
+  }
+});
+
+document.querySelector("#save-config").addEventListener("click", () => {
+  const configs = readSavedConfigs();
+  const selectedId = savedConfigsSelect.value;
+  const id = selectedId || crypto.randomUUID();
+  const entry = { id, config: currentConfig(), savedAt: new Date().toISOString() };
+  const index = configs.findIndex((item) => item.id === id);
+  if (index >= 0) configs[index] = entry;
+  else configs.push(entry);
+  writeSavedConfigs(configs);
+  refreshSavedConfigs(id);
+  showConfigFeedback("Сохранено в браузере");
+});
+
+savedConfigsSelect.addEventListener("change", () => {
+  document.querySelector("#delete-config").disabled = !savedConfigsSelect.value;
+  if (!savedConfigsSelect.value) return;
+  const entry = readSavedConfigs().find((item) => item.id === savedConfigsSelect.value);
+  if (!entry) return;
+  try {
+    applyConfig(entry.config);
+    showConfigFeedback("Сохранённая конфигурация открыта");
+  } catch (error) {
+    showConfigFeedback(error.message, "bad");
+  }
+});
+
+document.querySelector("#delete-config").addEventListener("click", () => {
+  const selectedId = savedConfigsSelect.value;
+  if (!selectedId) return;
+  writeSavedConfigs(readSavedConfigs().filter((item) => item.id !== selectedId));
+  refreshSavedConfigs();
+  showConfigFeedback("Удалено");
+});
+
 window.addEventListener("resize", resize);
 
-syncDimensionInputs();
-renderScenarioControls();
-rebuildScene();
-setScenarioProgress(0);
+applyConfig(BUILTIN_CONFIG);
+refreshSavedConfigs();
+setWorkspaceTab("scenario");
 resize();
 animate();

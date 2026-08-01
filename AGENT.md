@@ -1,204 +1,145 @@
 # AI Agent Notes
 
-This file preserves project context for future AI coding agents.
+## Purpose
 
-## Project Purpose
+This Vite + Three.js app is a universal geometric simulator for carrying a rectangular object through an opening into a rectangular room. It has no backend and must remain usable as a static GitHub Pages app.
 
-This is a local Vite + Three.js app for testing whether a shower glass panel can be brought into a small bathroom through a door opening and positioned vertically without hitting room boundaries.
+The built-in default is the original shower-glass task and its validated 12-point route. Custom tasks are supplied as JSON v1 through the Editor tab.
 
-The app is intentionally a geometric clearance simulator, not a full installation or structural engineering tool.
+## Source Map
 
-## Current Geometry
+- `src/main.js`: config model, Three.js scene, collision analysis, scenario interpolation, local persistence and UI events.
+- `src/styles.css`: responsive application layout.
+- `index.html`: UI structure.
+- `config.schema.json`: formal config contract.
+- `examples/task-template.json`: route-free task example.
+- `vite.config.js`: local and GitHub Pages base paths.
 
-Use millimeters as scene units.
+## Coordinate System
 
-- Room width on door wall, `X`: `2750`
-- Room depth from doorway inward, `Z`: `2820`
-- Ceiling height, `Y`: `3000`
-- Door opening: `700 W x 2300 H`
-- Glass panel: `1700 W x 2990 H x 10 T`
-- Final requested installation pose:
-  - `X=520`
-  - `Y=1500`
-  - `Z=1950`
-  - rotations `rx=0`, `ry=0`, `rz=0`
+All lengths and scene units are millimeters.
 
-Coordinate conventions:
+- `X`: left/right along the front wall; room center is `0`.
+- `Y`: vertical; floor is `0`.
+- `Z`: depth; the inner face of the front wall is `0`.
+- Exterior space is at negative `Z`.
+- The front wall occupies `-wallThickness <= Z <= 0`.
+- Euler rotations are degrees in JSON and use order `YXZ` in Three.js.
 
-- `X`: left/right across the door wall
-- `Y`: vertical height
-- `Z`: depth from door into the room
-- Door plane is at `Z=0`
-- Room interior is `0 <= Z <= 2820`
+Do not casually change `ROTATION_ORDER`. The `YXZ` order keeps the three rotation controls useful around side-on poses where the earlier `XYZ` implementation suffered gimbal-lock-like behavior.
 
-## Rotation Details
+## Config v1
 
-The glass group uses Euler order `YXZ`:
+Required top-level fields:
 
-```js
-const ROTATION_ORDER = "YXZ";
-glassGroup.rotation.order = ROTATION_ORDER;
-```
+- `version`: must be `1`.
+- `name`.
+- `room`: `width`, `depth`, `height`, `wallThickness`.
+- `opening`: `wall`, `width`, `height`, `offsetFromLeft`, `offsetFromFloor`.
+- `object`: `name`, `width`, `height`, `thickness`.
+- `startPose` and `goalPose`: `x`, `y`, `z`, `rx`, `ry`, `rz`.
 
-This is deliberate. With ordinary `XYZ`, the default side-on poses around `Y=90°` made `X` and `Z` rotations feel like the same control due to gimbal lock. Do not casually revert this.
+Optional `scenario`:
 
-UI meaning:
+- `name`.
+- `durationMs`.
+- `keyframes`: at least two entries containing `name`, optional `note`, and `pose`.
 
-- `Наклон X`: tilt forward/back
-- `Разворот Y`: plan/top-view rotation
-- `Завал Z`: roll left/right
+Config v1 only supports `opening.wall = "front"`. `offsetFromLeft` is measured from the room's left interior corner, not from `X=0`. `offsetFromFloor` permits raised openings.
 
-## Collision Logic
+`coordinateSystem` is included in exports for humans and agents but is informational; the parser regenerates it.
 
-Collision analysis lives in `src/main.js`.
+## Built-in Example
 
-Important functions:
+Default geometry:
 
-- `getPoseVertices(pose)`
-- `analyzeCollision(vertices, { mark })`
-- `updateCollision()`
-- `validateScenario()`
+- Room: `2750 W x 2820 D x 3000 H`.
+- Wall thickness: `36`.
+- Opening: `700 W x 2300 H`, centered (`offsetFromLeft=1025`), floor-level.
+- Object: glass panel `1700 W x 2990 H x 10 T`.
+- Start: `X=360, Y=1097, Z=-1600`, rotations `0, 80, 90`.
+- Goal: `X=520, Y=1500, Z=1950`, rotations `0, 0, 0`.
 
-The collision model checks:
+The built-in route must report `891 кадров без пересечений`. The goal has roughly `5 mm` clearance to floor, ceiling and right wall.
 
-- left/right walls
-- floor
-- ceiling
-- back wall
-- front door plane, but only outside the door opening
+## Collision Model
 
-Crossing the front plane is allowed only if every intersection point is inside the door opening rectangle:
+Collision analysis uses oriented bounding boxes from `three/examples/jsm/math/OBB.js`.
 
-- `-doorW / 2 <= x <= doorW / 2`
-- `0 <= y <= doorH`
+`rebuildRoom()` creates logical solid obstacles for:
 
-The code treats touching as valid within `EPS = 0.5`. Tight clearance is shown as warning-like amber, hard collision as red.
+- floor and ceiling;
+- left, right and back walls;
+- four front-wall sections around the opening.
 
-## Scenario Path
+Because the front sections are boxes with `wallThickness` depth, validation checks the full opening tunnel rather than only the plane at `Z=0`.
 
-The delivery route is encoded in `scenarioKeyframes` in `src/main.js`.
+Core functions:
 
-Current path:
+- `openingBounds()` converts opening offsets to world bounds.
+- `getPoseVertices(pose)` creates transformed object vertices.
+- `obbFromVertices(vertices)` creates the object OBB with the small `EPS` touching tolerance.
+- `analyzeCollision(vertices, { mark })` returns current collisions and clearances.
+- `validateScenario()` samples every keyframe segment.
 
-1. Start outside the room at `X=360, Y=1097, Z=-1600`, rotations `0, 80, 90`.
-2. Enters through the `700 x 2300` door opening.
-3. Moves around inside the room while rotating.
-4. Reaches vertical.
-5. Ends at the requested final pose `X=520, Y=1500, Z=1950`, rotations `0, 0, 0`.
+Do not replace the OBB checks with global object AABB checks. Global AABBs incorrectly reject valid angled motion and exterior portions of an object.
 
-The validator samples each segment between keyframes. At the time this file was written, the scenario reports:
+## Adding an AI-Generated Route
 
-```text
-891 кадров без пересечений
-```
+1. Apply the user's JSON in the Editor tab.
+2. Preserve all room, opening, object, start and goal dimensions.
+3. Add a `scenario` with candidate keyframes; first and last keyframes should exactly match `startPose` and `goalPose`.
+4. Paste/apply the updated JSON in the app.
+5. Inspect the scenario validator and red control points.
+6. Adjust intermediate poses until the validator reports zero conflict frames.
+7. Test the animation and final pose visually.
+8. Return/export the complete working JSON.
 
-If changing dimensions or keyframes, always reload the page and confirm that this number still reports zero conflict frames.
+Quaternion slerp is used between keyframes. A set of individually valid endpoints is not enough; every interpolated segment must validate.
 
-## Known Tight Clearances
+## UI and Persistence
 
-With the current `2990 mm` glass height:
+- `Сценарий` is the default tab and preserves the original animated example.
+- `Редактор` changes geometry and config metadata.
+- `Новая задача без маршрута` removes only the optional scenario.
+- Start/goal buttons can capture the current manual pose.
+- Browser saves use `localStorage` key `carry-fit-simulator.configs.v1`.
+- JSON copy/download/upload are entirely client-side.
 
-- final vertical pose has about `+5 mm` to floor and `+5 mm` to ceiling because `Y=1500` centers a `2990 mm` panel in a `3000 mm` room.
-- final right side is also tight: `X=520` plus half glass width `850` reaches `X=1370`, while the wall is at `X=1375`, so about `5 mm` side clearance.
+Keep the UI dense, practical and responsive. The viewport must remain usable on desktop and mobile, and the Three.js canvas must not become blank or zero-sized.
 
-This is mathematically valid in the simulator, but physically very tight.
+## Verification
 
-## Three.js Notes
-
-Use:
-
-```js
-scene.add(transform.getHelper());
-```
-
-Do not use `scene.add(transform)` with the current Three.js version. It logs runtime errors because `TransformControls` itself is not the scene object; its helper is.
-
-The app imports:
-
-```js
-import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
-```
-
-## Development Workflow
-
-Install and run:
-
-```bash
-npm install
-npm run dev -- --port 5173
-```
-
-Verify:
+Run:
 
 ```bash
 npm run build
 npm run build:pages
 ```
 
-After frontend or Three.js changes, open or reload:
+Then verify at `http://127.0.0.1:5173/`:
 
-```text
-http://127.0.0.1:5173/
-```
+- canvas is nonblank on desktop and mobile;
+- browser console has no errors;
+- default scenario reports 891 clear samples;
+- Editor dimensions update both geometry and JSON;
+- a route-free JSON applies at `startPose` and shows “маршрут не задан”;
+- an imported off-center opening and non-default wall thickness render correctly;
+- local save/load/delete works;
+- restoring the shower example restores all geometry and the route.
 
-Check:
+## Deployment
 
-- canvas renders nonblank
-- scenario controls exist
-- scenario status says zero conflict frames
-- start pose matches the first scenario keyframe
-- final button reaches the final requested pose
-- browser console has no Three.js errors
-
-## GitHub Pages Deployment
-
-The project is hosted on GitHub Pages from the `gh-pages` branch.
-
-Expected public URL:
+Public URL:
 
 ```text
 https://durayev.github.io/shower-glass-fit-simulator/
 ```
 
-Deployment commands:
+Publish with:
 
 ```bash
-npm run build:pages
 npm run deploy:pages
 ```
 
-The `deploy:pages` script uses the `gh-pages` npm package to publish `dist` to the `gh-pages` branch.
-
-Local development uses base `/`. GitHub Pages builds use:
-
-```js
-base: "/shower-glass-fit-simulator/"
-```
-
-via `GITHUB_PAGES=true`.
-
-If Pages needs to be configured again, use:
-
-```text
-Settings -> Pages -> Build and deployment -> Source -> Deploy from a branch
-Branch -> gh-pages
-Folder -> / (root)
-```
-
-## UX Intent
-
-Keep the app practical and dense. This is a work tool, not a landing page.
-
-Useful future features:
-
-- export/import scenario JSON
-- editable keyframes from current pose
-- clearance heatmap or minimum clearance report per segment
-- side/top/front orthographic views
-- packaging thickness toggle
-- required safety margin setting, for example `10 mm`, `20 mm`, `50 mm`
-- path optimizer or alternate route finder
-
-When adding features, keep dimensions editable in the UI and keep collision reporting explicit.
+The command builds with `GITHUB_PAGES=true` and publishes `dist` to the `gh-pages` branch.

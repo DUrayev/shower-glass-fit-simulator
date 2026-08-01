@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://durayev.github.io/shower-glass-fit-simulator/config.schema.json",
+  "title": "Carry Fit Simulator configuration",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["version", "name", "room", "opening", "object", "startPose", "goalPose"],
+  "properties": {
+    "version": { "const": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "coordinateSystem": { "type": "object" },
+    "room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "depth", "height", "wallThickness"],
+      "properties": {
+        "width": { "$ref": "#/$defs/positiveLength" },
+        "depth": { "$ref": "#/$defs/positiveLength" },
+        "height": { "$ref": "#/$defs/positiveLength" },
+        "wallThickness": { "$ref": "#/$defs/positiveLength" }
+      }
+    },
+    "opening": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wall", "width", "height", "offsetFromLeft", "offsetFromFloor"],
+      "properties": {
+        "wall": { "const": "front" },
+        "width": { "$ref": "#/$defs/positiveLength" },
+        "height": { "$ref": "#/$defs/positiveLength" },
+        "offsetFromLeft": { "$ref": "#/$defs/nonNegativeLength" },
+        "offsetFromFloor": { "$ref": "#/$defs/nonNegativeLength" }
+      }
+    },
+    "object": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "width", "height", "thickness"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "width": { "$ref": "#/$defs/positiveLength" },
+        "height": { "$ref": "#/$defs/positiveLength" },
+        "thickness": { "$ref": "#/$defs/positiveLength" }
+      }
+    },
+    "startPose": { "$ref": "#/$defs/pose" },
+    "goalPose": { "$ref": "#/$defs/pose" },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "durationMs", "keyframes"],
+      "properties": {
+        "name": { "type": "string" },
+        "durationMs": { "type": "number", "minimum": 1000 },
+        "keyframes": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "pose"],
+            "properties": {
+              "name": { "type": "string" },
+              "note": { "type": "string" },
+              "pose": { "$ref": "#/$defs/pose" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "positiveLength": { "type": "number", "exclusiveMinimum": 0 },
+    "nonNegativeLength": { "type": "number", "minimum": 0 },
+    "pose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z", "rx", "ry", "rz"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "rx": { "type": "number" },
+        "ry": { "type": "number" },
+        "rz": { "type": "number" }
+      }
+    }
+  }
+}

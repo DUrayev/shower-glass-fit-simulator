@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "name": "Занос шкафа в кладовую",
+  "coordinateSystem": {
+    "unit": "mm",
+    "rotationOrder": "YXZ",
+    "x": "left/right; room center is 0",
+    "y": "vertical; floor is 0",
+    "z": "depth; inner face of front wall is 0"
+  },
+  "room": {
+    "width": 3600,
+    "depth": 4100,
+    "height": 2800,
+    "wallThickness": 180
+  },
+  "opening": {
+    "wall": "front",
+    "width": 900,
+    "height": 2100,
+    "offsetFromLeft": 350,
+    "offsetFromFloor": 0
+  },
+  "object": {
+    "name": "Шкаф",
+    "width": 1200,
+    "height": 2400,
+    "thickness": 650
+  },
+  "startPose": {
+    "x": -1000,
+    "y": 1200,
+    "z": -1800,
+    "rx": 0,
+    "ry": 15,
+    "rz": 0
+  },
+  "goalPose": {
+    "x": 500,
+    "y": 1200,
+    "z": 2500,
+    "rx": 0,
+    "ry": 90,
+    "rz": 0
+  }
+}
